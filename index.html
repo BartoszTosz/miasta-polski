@@ -81,6 +81,29 @@
   .hh .hc { width: 42px; flex: 0 0 42px; color: var(--muted); text-align: right; }
 
   .attr { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--hair); font-size: 9px; color: #8a8370; line-height: 1.4; }
+  /* Keep the map and its controls in separate rows on narrow screens. */
+  @media (max-width: 800px) {
+    body { display: grid; grid-template-areas: "controls" "map" "stats";
+      grid-template-columns: minmax(0, 1fr); align-content: start; height: auto; min-height: 100vh; }
+    .selbox { grid-area: controls; position: relative; inset: auto; width: auto;
+      margin: 8px; padding: 10px 12px; box-sizing: border-box; }
+    .selbox select { font-size: 16px; }
+    .toggles { gap: 4px 12px; }
+    .toggles label { min-height: 30px; }
+    .genbtn { margin-top: 5px; min-height: 36px; }
+    #map { grid-area: map; position: relative; inset: auto; min-width: 0;
+      height: 62vh; height: clamp(240px, 62dvh, 570px); }
+    .panel { grid-area: stats; position: relative; inset: auto; z-index: auto; width: auto;
+      max-height: none; overflow: visible; margin: 8px; min-width: 0; padding: 12px; }
+    .sgrid { grid-template-columns: minmax(0, 1fr) max-content max-content max-content; column-gap: 6px; }
+    .sgrid .lbl { display: block; min-width: 0; overflow-wrap: anywhere; }
+    .sgrid .lbl i { display: inline-block; margin-right: 4px; }
+    .sgrid .lbl .u { margin-left: 2px; }
+    .sgrid .v { font-size: 14px; white-space: nowrap; }
+    .sgrid .p { font-size: 11px; white-space: nowrap; }
+    .hm .hml, .rb .nm, .hh .hl { width: 87px; flex-basis: 87px; white-space: normal; }
+    .hm .cells { min-width: 0; grid-template-columns: repeat(16, minmax(0, 1fr)); }
+  }
 </style>
 </head>
 <body>
@@ -94,10 +117,10 @@
   </div>
   <button id="gen" class="genbtn">Pobierz obraz (A4)</button>
 </div>
+<div id="map"></div>
 <div class="panel">
   <div id="stats"></div>
 </div>
-<div id="map"></div>
 <script>
 const NAMES = {
   "dolnoslaskie":"Dolnośląskie","kujawsko-pomorskie":"Kujawsko-Pomorskie","lubelskie":"Lubelskie",
