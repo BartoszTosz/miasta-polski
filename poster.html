@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<title>Plakat - Miasta Polski</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="./woj_data.js"></script>
+<script src="./pl_data.js"></script>
+<script src="./miasta_data.js"></script>
+<script src="./miasta_points_data.js"></script>
+<script src="./lasy_data.js"></script>
+<script src="./jeziora_data.js"></script>
+<script src="./rzeki_data.js"></script>
+<script src="./analityka_data.js"></script>
+<style>
+  :root{
+    --page:#cfc9bc; --panel:#f6f2ea; --ink:#1f2630; --muted:#6b6456;
+    --hair:#cdc6b8; --mapred:#ed1c24; --mappink:#f5989b;
+  }
+  html,body{margin:0;height:100%;font-family:system-ui,"Segoe UI",Roboto,sans-serif;background:var(--page);}
+  /* A4 sheet (3px/mm preview; export scales up via devicePixelRatio) */
+  #sheet{position:relative;margin:0 auto;background:#f6f2ea;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.3);}
+  #sheet.portrait{width:630px;height:891px;}
+  #sheet.landscape{width:891px;height:630px;}
+  #map{position:absolute;inset:0;background:#f6f2ea;}
+  /* white mat frame (passepartout) */
+  #frame{position:absolute;inset:0;z-index:2;pointer-events:none;display:none;
+         border:0 solid #fff;box-sizing:border-box;}
+  #frame::after{content:"";position:absolute;inset:0;border:1px solid rgba(0,0,0,.18);}
+
+  /* floating panel inset */
+  #stats{position:absolute;z-index:3;width:452px;padding:16px 20px;box-sizing:border-box;
+         background:var(--panel);border:1px solid var(--hair);border-radius:10px;
+         box-shadow:0 4px 18px rgba(0,0,0,.22);color:var(--ink);font-family:system-ui,Arial,sans-serif;}
+  #stats.tl{top:18px;left:18px;transform-origin:top left;}
+  #stats.tr{top:18px;right:18px;transform-origin:top right;}
+  #stats.bl{bottom:18px;left:18px;transform-origin:bottom left;}
+  #stats.br{bottom:18px;right:18px;transform-origin:bottom right;}
+
+  .head{display:flex;align-items:center;gap:14px;margin-bottom:4px}
+  .herb{width:50px;flex:0 0 50px}
+  .herb img{width:100%;height:auto;display:block;filter:grayscale(1) contrast(1.05)}
+  .title{font-family:Georgia,'Times New Roman',serif;font-size:27px;font-weight:600;line-height:1.05;letter-spacing:.2px}
+  .kicker{font-size:10.5px;text-transform:uppercase;letter-spacing:1.4px;color:var(--muted);margin:0 0 3px}
+  .rule{height:1px;background:var(--hair);margin:14px 0 2px}
+  .sec{font-size:10.5px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);margin:30px 0 10px}
+
+  .sgrid{display:grid;grid-template-columns:1fr 74px 56px 52px;column-gap:12px;align-items:baseline}
+  .sgrid .h{font-size:9px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);text-align:right;padding-bottom:3px}
+  .sgrid .lbl{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:6px 0}
+  .sgrid .lbl.tot{text-transform:uppercase;letter-spacing:1px;font-size:10.5px}
+  .sgrid .lbl i{width:9px;height:9px;flex:0 0 9px;display:block;border-radius:50%}
+  .sgrid .lbl .u{font-size:9.5px;color:var(--muted);margin-left:5px}
+  .sgrid .v{text-align:right;font-family:Georgia,serif;font-weight:600;color:var(--ink);font-size:16px;padding:6px 0}
+  .sgrid .p{text-align:right;font-size:12.5px;color:var(--muted);padding:6px 0}
+  .sgrid .p.b{text-decoration:underline;text-decoration-thickness:1.5px;text-underline-offset:3px;text-decoration-color:rgba(0,0,0,.35)}
+  .sgrid .sep{grid-column:1/-1;height:1px;background:var(--hair)}
+
+  .hm{display:flex;align-items:center;gap:8px;margin:6px 0}
+  .hm .hml{width:104px;flex:0 0 104px;font-size:11.5px;color:var(--muted);white-space:nowrap}
+  .hm .hml .u{font-size:9.5px;color:var(--muted);margin-left:4px}
+  .hm .cells{flex:1;display:grid;grid-template-columns:repeat(16,1fr);gap:2px}
+  .hm .c{aspect-ratio:1;background:#ddd5c4}
+  .hm .c.me{background:none;display:flex;align-items:center;justify-content:center;color:var(--ink);font-family:Georgia,serif;font-size:11px;font-weight:600;line-height:1}
+
+  .rb{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:11.5px}
+  .rb .nm{width:104px;flex:0 0 104px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+  .rb .track{flex:1;height:9px;display:block}
+  .rb .fill{display:block;height:100%}
+  .rb .pv{width:42px;flex:0 0 42px;text-align:right;color:var(--muted)}
+
+  .hh{display:flex;align-items:center;gap:8px;margin:5px 0;font-size:11.5px}
+  .hh .hl{width:104px;flex:0 0 104px;color:var(--muted);text-align:left;white-space:nowrap}
+  .hh .ht{flex:1;display:block}
+  .hh .hw{display:flex;height:9px;min-width:1px}
+  .hh .seg{display:block;height:100%}
+  .hh .hc{width:42px;flex:0 0 42px;color:var(--muted);text-align:right}
+
+  .attr{margin-top:16px;padding-top:10px;border-top:1px solid var(--hair);font-size:9px;color:#8a8370;line-height:1.4}
+
+  /* ---- blocks mode: panel split into separate cards tucked in empty space ---- */
+  #stats.blocks{width:auto;background:none;border:none;box-shadow:none;padding:0;}
+  #stats.blocks .bb{display:flex;flex-direction:column;gap:10px;}
+  #stats.blocks .card{background:var(--panel);border:1px solid var(--hair);border-radius:10px;
+       box-shadow:0 4px 14px rgba(0,0,0,.18);padding:12px 16px;}
+  #stats.blocks .row{display:flex;gap:10px;align-items:flex-start;}
+  #stats.blocks .row .card{flex:1;}
+  #stats.blocks .card .sec{margin:0 0 8px;}
+  #stats.blocks .card .sec:first-child{margin-top:0;}
+  #stats.blocks .head{margin-bottom:0;}
+  #stats.blocks .statcard{width:440px;}
+  #stats.blocks .c-rank{width:360px;}
+  #stats.blocks .c-top{width:300px;}
+  #stats.blocks .c-hist{width:300px;}
+</style>
+</head>
+<body>
+<div id="sheet"><div id="map"></div><div id="frame"></div><div id="stats"></div></div>
+<script>
+const NAMES = {
+  "dolnoslaskie":"Dolnośląskie","kujawsko-pomorskie":"Kujawsko-Pomorskie","lubelskie":"Lubelskie",
+  "lubuskie":"Lubuskie","lodzkie":"Łódzkie","malopolskie":"Małopolskie","mazowieckie":"Mazowieckie",
+  "opolskie":"Opolskie","podkarpackie":"Podkarpackie","podlaskie":"Podlaskie","pomorskie":"Pomorskie",
+  "slaskie":"Śląskie","swietokrzyskie":"Świętokrzyskie","warminsko-mazurskie":"Warmińsko-Mazurskie",
+  "wielkopolskie":"Wielkopolskie","zachodniopomorskie":"Zachodniopomorskie"
+};
+const MIASTA = window.MIASTA, WOJW = window.WOJWODZTWA, ANALITYKA = window.ANALITYKA || {};
+
+// ---- params ----
+const P = new URLSearchParams(location.search);
+const woj = P.get("woj") || "mazowieckie";
+const orient = P.get("orient") || "portrait";
+const corner = P.get("corner") || "tr";
+const pscale = parseFloat(P.get("pscale") || "0.62");
+const layers = (P.get("layers") || "nazwy,teren,woda,lasy").split(",");
+const pad = {
+  top: +(P.get("padT") || 40), right: +(P.get("padR") || 40),
+  bottom: +(P.get("padB") || 40), left: +(P.get("padL") || 40)
+};
+
+document.getElementById("sheet").className = orient;
+const frameW = +(P.get("frame") || 0);
+if (frameW > 0) { const fr = document.getElementById("frame"); fr.style.display = "block"; fr.style.borderWidth = frameW + "px"; }
+const statsEl = document.getElementById("stats");
+statsEl.className = corner;
+statsEl.style.transform = "scale(" + pscale + ")";
+if (P.get("panel") === "off") statsEl.style.display = "none";
+
+function bbox(w){let a=180,b=90,c=-180,d=-90;const walk=x=>{if(typeof x[0]==="number"){if(x[0]<a)a=x[0];if(x[0]>c)c=x[0];if(x[1]<b)b=x[1];if(x[1]>d)d=x[1];}else x.forEach(walk);};
+  for(const f of WOJW.features){if(w!=="__all__"&&f.properties.slug!==w)continue;walk(f.geometry.coordinates);}return [[a,b],[c,d]];}
+function maskFeature(w){const outer=[[2,44],[32,44],[32,60],[2,60],[2,44]];const holes=[];
+  const src=w==="__all__"?(window.PL?window.PL.features:[]):WOJW.features.filter(f=>f.properties.slug===w);
+  for(const f of src){const g=f.geometry;if(g.type==="Polygon")holes.push(g.coordinates[0]);else if(g.type==="MultiPolygon")g.coordinates.forEach(p=>holes.push(p[0]));}
+  return {type:"Feature",properties:{},geometry:{type:"Polygon",coordinates:[outer,...holes]}};}
+
+// ---- panel render (same modular blocks as index.html) ----
+const dec=x=>String(x).replace(".",",");
+const pct1=x=>x.toFixed(1).replace(".",",")+"%";
+const fmt=n=>Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g,"\u00a0");
+const popLbl=p=>p>=1e6?(p/1e6).toFixed(1).replace(".",",")+"M":Math.round(p/1000)+"k";
+const duo=(wv,pv,ws,ps)=>`<span class="p${wv>pv?" b":""}">${ws}</span><span class="p${pv>wv?" b":""}">${ps}</span>`;
+const ABBR=s=>s.replace(/Wielkopolski/g,"Wlkp.").replace(/Świętokrzyski/g,"Św.").replace(/Mazowiecki/g,"Maz.").replace(/Śląsk(i|a)/g,"Śl.").replace(/Podlaski/g,"Podl.").replace(/Trybunalski/g,"Tryb.").replace(/-Kamienna/g,"-Kam.");
+
+function statsGrid(d,ALL,hideWoj){
+  const pink=d.n_miast-d.n_npp,plPink=ALL.n_miast-ALL.n_npp;
+  const pc=(a,b)=>pct1(100*a/b);
+  const ludMln=dec((d.ludnosc_miejska/1e6).toFixed(2));
+  const cells=(wv,pv,ws,ps)=>hideWoj?`<span class="p">${ws}</span>`:duo(wv,pv,ws,ps);
+  const cols=hideWoj?"1fr 74px 56px":"1fr 74px 56px 52px";
+  const head=hideWoj?`<span></span><span></span><span class="h"></span>`:`<span></span><span></span><span class="h">woj.</span><span class="h">śr. PL</span>`;
+  const totPad=hideWoj?`<span></span>`:`<span></span><span></span>`;
+  return `<div class="sgrid" style="grid-template-columns:${cols}">
+    ${head}
+    <span class="lbl tot"><span>Miasta</span></span><span class="v">${d.n_miast}</span>${totPad}
+    <span class="lbl"><i style="background:var(--mapred)"></i><span>na prawach powiatu</span></span>
+      <span class="v">${d.n_npp}</span>${cells(d.n_npp/d.n_miast,ALL.n_npp/ALL.n_miast,pc(d.n_npp,d.n_miast),pc(ALL.n_npp,ALL.n_miast))}
+    <span class="lbl"><i style="background:var(--mappink)"></i><span>pozostałe</span></span>
+      <span class="v">${pink}</span>${cells(pink/d.n_miast,plPink/ALL.n_miast,pc(pink,d.n_miast),pc(plPink,ALL.n_miast))}
+    <span class="sep"></span>
+    <span class="lbl"><span>Powierzchnia miast<small class="u">km²</small></span></span>
+      <span class="v">${fmt(d.pow_miejska_km2)}</span>${cells(d.pct_pow,ALL.pct_pow,pct1(d.pct_pow),pct1(ALL.pct_pow))}
+    <span class="sep"></span>
+    <span class="lbl"><span>Ludność miejska<small class="u">mln</small></span></span>
+      <span class="v">${ludMln}</span>${cells(d.urbanizacja,ALL.urbanizacja,pct1(d.urbanizacja),pct1(ALL.urbanizacja))}
+    <span class="sep"></span>
+    <span class="lbl"><span>Gęstość miast<small class="u">/1000 km²</small></span></span>
+      <span></span>${cells(d.gestosc_1000,ALL.gestosc_1000,dec(d.gestosc_1000),dec(ALL.gestosc_1000))}
+  </div>`;
+}
+function rankRow(lab,rank,unit,n=16){if(!rank)return"";let c="";for(let i=1;i<=n;i++)c+=i===rank?`<span class="c me">${rank}</span>`:`<span class="c"></span>`;const u=unit?`<small class="u">${unit}</small>`:"";return `<div class="hm"><span class="hml">${lab}${u}</span><span class="cells">${c}</span></div>`;}
+function rankBlock(d){const r=d.rank||{};const rows=[rankRow("Liczba miast",r.n_miast),rankRow("% pow. miejskiej",r.pct_pow),rankRow("Ludność miejska",r.ludnosc_miejska,"mln"),rankRow("Ludność miejska",r.urbanizacja,"%"),rankRow("Gęstość miast",r.gestosc_1000)].join("");return rows?`<div class="sec">Miejsce wśród 16 województw</div>${rows}`:"";}
+function topBars(d){const t=d.top_pop||[];if(!t.length)return"";const m=t[0][1];const rbs=t.map(([nm,p,npp])=>`<div class="rb"><span class="nm">${ABBR(nm)}</span><span class="track"><span class="fill" style="width:${(p/m*100).toFixed(1)}%;background:${npp?"var(--mapred)":"var(--mappink)"}"></span></span><span class="pv">${popLbl(p)}</span></div>`).join("");return `<div class="sec">Najludniejsze miasta</div>${rbs}`;}
+function popHist(d){const h=d.hist_pop_npp,labels=d.hist_pop_labels;if(!h||!labels)return"";const idx=[...h.keys()].reverse();const mx=Math.max(1,...h.map(([a,b])=>a+b));const rows=idx.map(i=>{const[npp,rest]=h[i],tot=npp+rest;return `<div class="hh"><span class="hl">${labels[i]}</span><span class="ht"><span class="hw" style="width:${(tot/mx*100).toFixed(1)}%"><span class="seg" style="flex:${npp};background:var(--mapred)"></span><span class="seg" style="flex:${rest};background:var(--mappink)"></span></span></span><span class="hc">${tot}</span></div>`;}).join("");return `<div class="sec">Miasta wg liczby ludności</div>${rows}`;}
+const ATTR=`<div class="attr">Dane: PRG (GUGiK), © OpenStreetMap (ODbL), GUS (1.01.2026). Teren: Tilezen / AWS Terrain Tiles. Herb: Wikimedia Commons.</div>`;
+
+const mode = P.get("mode") || "panel";
+function headHTML(w){
+  if(w==="__all__"||!ANALITYKA[w]) return `<div class="head"><div><div class="kicker">Miasta</div><div class="title">Polska</div></div></div>`;
+  return `<div class="head"><div class="herb"><img src="herby/${w}.svg" alt=""></div><div><div class="kicker">Miasta</div><div class="title">${NAMES[w]}</div></div></div>`;
+}
+function renderStats(w){
+  const ALL=ANALITYKA["__all__"];
+  const d=(w==="__all__"||!ANALITYKA[w])?ALL:ANALITYKA[w];
+  const hideWoj=(d===ALL);
+  if(mode==="blocks"){
+    statsEl.classList.add("blocks");
+    const sel=(P.get("cards")||"head,stats,rank,top,hist").split(",");
+    const has=n=>sel.includes(n);
+    const cards=[];
+    if(has("head")) cards.push(`<div class="card headcard">${headHTML(w)}</div>`);
+    if(has("stats")) cards.push(`<div class="card statcard">${statsGrid(d,ALL,hideWoj)}</div>`);
+    const row=[];
+    if(has("rank")&&!hideWoj) row.push(`<div class="card c-rank">${rankBlock(d)}</div>`);
+    if(has("top")) row.push(`<div class="card c-top">${topBars(d)}</div>`);
+    if(has("hist")) row.push(`<div class="card c-hist">${popHist(d)}</div>`);
+    if(row.length) cards.push(`<div class="row">${row.join("")}</div>`);
+    statsEl.innerHTML=`<div class="bb">${cards.join("")}</div>`;
+    return;
+  }
+  statsEl.innerHTML=headHTML(w)+`<div class="rule"></div>`+statsGrid(d,ALL,hideWoj)+(hideWoj?"":rankBlock(d))+topBars(d)+popHist(d)+ATTR;
+}
+
+// ---- map ----
+const map=new maplibregl.Map({container:"map",interactive:false,attributionControl:false,
+  style:{version:8,glyphs:"https://basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",sources:{},
+    layers:[{id:"bg",type:"background",paint:{"background-color":"#f6f2ea"}}]},
+  center:[19.3,52.1],zoom:5.4});
+
+map.on("load",()=>{
+  map.addSource("woj",{type:"geojson",data:WOJW});
+  map.addSource("miasta",{type:"geojson",data:MIASTA,tolerance:0,buffer:64});
+  if(window.LASY)map.addSource("lasy",{type:"geojson",data:window.LASY});
+  if(window.JEZIORA)map.addSource("jeziora",{type:"geojson",data:window.JEZIORA});
+  if(window.RZEKI)map.addSource("rzeki",{type:"geojson",data:window.RZEKI});
+  if(window.MIASTA_PT)map.addSource("miasta_pt",{type:"geojson",data:window.MIASTA_PT});
+  map.addSource("mask",{type:"geojson",data:maskFeature(woj)});
+  map.addSource("dem",{type:"raster-dem",encoding:"terrarium",tileSize:256,maxzoom:13,tiles:["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"]});
+
+  map.addLayer({id:"hillshade",type:"hillshade",source:"dem",paint:{"hillshade-exaggeration":1,"hillshade-shadow-color":"#6b6b6b","hillshade-highlight-color":"#ffffff","hillshade-accent-color":"#8f8275"}});
+  if(window.LASY)map.addLayer({id:"lasy-fill",type:"fill",source:"lasy",paint:{"fill-color":"#b3d4ae","fill-opacity":0.32}});
+  if(window.JEZIORA)map.addLayer({id:"jeziora-fill",type:"fill",source:"jeziora",paint:{"fill-color":"#bcd4e0","fill-opacity":0.6}});
+  if(window.RZEKI)map.addLayer({id:"rzeki-line",type:"line",source:"rzeki",layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#bcd4e0","line-opacity":0.6,"line-width":["interpolate",["linear"],["get","STYL_WAGA"],3,1.1,4,2.2,5,3.6]}});
+  map.addLayer({id:"mask-fill",type:"fill",source:"mask",paint:{"fill-color":"#fbf9f4","fill-opacity":1}});
+  map.addLayer({id:"miasta-fill",type:"fill",source:"miasta",filter:["==",["get","WOJ"],woj],paint:{"fill-color":["case",["get","NPP"],"#ed1c24","#f5989b"],"fill-opacity":1}});
+  map.addLayer({id:"miasta-line",type:"line",source:"miasta",filter:["==",["get","WOJ"],woj],paint:{"line-color":"#000","line-opacity":0.8,"line-width":0.4}});
+  map.addLayer({id:"woj-line",type:"line",source:"woj",filter:["==",["get","slug"],woj],layout:{"line-cap":"round","line-join":"round"},paint:{"line-color":"#000","line-width":2}});
+  map.addLayer({id:"miasta-label",type:"symbol",source:"miasta_pt",filter:["==",["get","WOJ"],woj],layout:{"text-field":["to-string",["get","NAZWA"]],"text-size":["case",["get","NPP"],15,12],"text-font":["Open Sans Regular"],"symbol-sort-key":["case",["get","NPP"],0,1]},paint:{"text-color":"#161d26","text-halo-color":"#fff","text-halo-width":1.2}});
+
+  // bake layer visibility from params
+  const on=n=>layers.includes(n);
+  map.setLayoutProperty("hillshade","visibility",on("teren")?"visible":"none");
+  if(map.getLayer("lasy-fill"))map.setLayoutProperty("lasy-fill","visibility",on("lasy")?"visible":"none");
+  if(map.getLayer("jeziora-fill"))map.setLayoutProperty("jeziora-fill","visibility",on("woda")?"visible":"none");
+  if(map.getLayer("rzeki-line"))map.setLayoutProperty("rzeki-line","visibility",on("woda")?"visible":"none");
+  map.setLayoutProperty("miasta-label","visibility",on("nazwy")?"visible":"none");
+
+  const fit = P.get("fit") || "";
+  if(fit){
+    // manual camera: fill one axis, anchor to given edges (bleed allowed on the free side)
+    const sh=document.getElementById("sheet").getBoundingClientRect();
+    const W=sh.width,H=sh.height;
+    const bb=bbox(woj);
+    const mx=lon=>(lon+180)/360;
+    const my=lat=>{const s=Math.sin(lat*Math.PI/180);return 0.5-0.25*Math.log((1+s)/(1-s))/Math.PI;};
+    const xW=mx(bb[0][0]),xE=mx(bb[1][0]),yN=my(bb[1][1]),yS=my(bb[0][1]);
+    const bw=xE-xW,bh=yS-yN;
+    // fill: height for *-right/left, width for top/bottom anchors
+    const vertFill=(fit==="right"||fit==="left");
+    let worldSize;
+    if(vertFill) worldSize=(H-pad.top-pad.bottom)/bh; else worldSize=(W-pad.left-pad.right)/bw;
+    const zoom=Math.log2(worldSize/512);
+    // anchor: compute center world coords so the chosen edges sit at `pad`
+    let cxW, cyW;
+    if(vertFill){
+      cyW=(yN+yS)/2; // vertical centered => top=pad.top, bottom=pad.bottom
+      if(fit==="right") cxW=xE-(W-pad.right-W/2)/worldSize; // right edge at W-pad.right
+      else              cxW=xW+(W/2-pad.left)/worldSize;    // left edge at pad.left
+    } else {
+      cxW=(xW+xE)/2;
+      if(fit==="bottom") cyW=yS-(H-pad.bottom-H/2)/worldSize;
+      else               cyW=yN+(H/2-pad.top)/worldSize;
+    }
+    const clon=cxW*360-180;
+    const n=Math.PI-2*Math.PI*cyW; const clat=180/Math.PI*Math.atan(0.5*(Math.exp(n)-Math.exp(-n)));
+    map.jumpTo({center:[clon,clat],zoom});
+  } else {
+    map.fitBounds(bbox(woj),{padding:pad,duration:0});
+  }
+  renderStats(woj);
+  map.once("idle",()=>{document.body.setAttribute("data-ready","1");});
+});
+</script>
+</body>
+</html>

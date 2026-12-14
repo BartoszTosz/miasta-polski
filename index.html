@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Miasta Polski - mapa per województwo</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="./woj_data.js"></script>
+<script src="./pl_data.js"></script>
+<script src="./miasta_data.js"></script>
+<script src="./miasta_points_data.js"></script>
+<script src="./lasy_data.js"></script>
+<script src="./jeziora_data.js"></script>
+<script src="./rzeki_data.js"></script>
+<script src="./analityka_data.js"></script>
+<style>
+  :root{
+    --page:#e9e4d8; --panel:#f6f2ea; --ink:#1f2630; --muted:#6b6456;
+    --hair:#cdc6b8; --mapred:#ed1c24; --mappink:#f5989b;
+  }
+  html, body { margin: 0; height: 100%; font-family: system-ui, "Segoe UI", Roboto, sans-serif; background: var(--page); }
+  #map { position: absolute; inset: 0; background: #f6f2ea; }
+  .panel {
+    position: absolute; top: 12px; left: 12px; z-index: 2;
+    background: var(--panel); border: 1px solid var(--hair); border-radius: 10px;
+    padding: 16px 20px; box-shadow: 0 4px 18px rgba(0,0,0,.20);
+    width: 452px; box-sizing: border-box; max-height: calc(100vh - 24px); overflow-y: auto;
+  }
+  .selbox { position: absolute; top: 12px; right: 12px; z-index: 3; width: 236px;
+    background: var(--panel); border: 1px solid var(--hair); border-radius: 10px;
+    padding: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.20); }
+  .selbox select { width: 100%; padding: 7px 10px; font-size: 14px; border: 1px solid var(--hair);
+    border-radius: 8px; box-sizing: border-box; background: #fff; color: var(--ink); font-family: inherit; cursor: pointer; }
+  .toggles { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 10px 12px; font-size: 11.5px; color: var(--muted); }
+  .toggles label { display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  .toggles input { cursor: pointer; }
+  .genbtn { margin-top: 12px; width: 100%; padding: 9px 10px; font-size: 13px; font-family: inherit;
+    cursor: pointer; border: 1px solid var(--ink); border-radius: 8px; background: var(--ink); color: #fff; }
+  .genbtn:disabled { opacity: .6; cursor: default; }
+
+  /* ---- atlas content (#stats) ---- */
+  #stats { color: var(--ink); font-family: system-ui, Arial, sans-serif; }
+  .head { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; }
+  .herb { width: 50px; flex: 0 0 50px; }
+  .herb img { width: 100%; height: auto; display: block; filter: grayscale(1) contrast(1.05); }
+  .title { font-family: Georgia,'Times New Roman',serif; font-size: 27px; font-weight: 600; line-height: 1.05; letter-spacing: .2px; }
+  .kicker { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1.4px; color: var(--muted); margin: 0 0 3px; }
+  .rule { height: 1px; background: var(--hair); margin: 14px 0 2px; }
+  .sec { font-size: 10.5px; text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 34px 0 10px; }
+
+  .sgrid { display: grid; grid-template-columns: 1fr 74px 56px 52px; column-gap: 12px; align-items: baseline; }
+  .sgrid .h { font-size: 9px; text-transform: uppercase; letter-spacing: .5px; color: var(--muted); text-align: right; padding-bottom: 3px; }
+  .sgrid .lbl { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 6px 0; }
+  .sgrid .lbl.tot { text-transform: uppercase; letter-spacing: 1px; font-size: 10.5px; }
+  .sgrid .lbl i { width: 9px; height: 9px; flex: 0 0 9px; display: block; border-radius: 50%; }
+  .sgrid .lbl .u { font-size: 9.5px; color: var(--muted); margin-left: 5px; }
+  .sgrid .v { text-align: right; font-family: Georgia,serif; font-weight: 600; color: var(--ink); font-size: 16px; padding: 6px 0; }
+  .sgrid .p { text-align: right; font-size: 12.5px; color: var(--muted); padding: 6px 0; }
+  .sgrid .p.b { text-decoration: underline; text-decoration-thickness: 1.5px; text-underline-offset: 3px; text-decoration-color: rgba(0,0,0,.35); }
+  .sgrid .sep { grid-column: 1/-1; height: 1px; background: var(--hair); }
+
+  .hm { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+  .hm .hml { width: 104px; flex: 0 0 104px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+  .hm .hml .u { font-size: 9.5px; color: var(--muted); margin-left: 4px; }
+  .hm .cells { flex: 1; display: grid; grid-template-columns: repeat(16,1fr); gap: 2px; }
+  .hm .c { aspect-ratio: 1; background: #ddd5c4; }
+  .hm .c.me { background: none; display: flex; align-items: center; justify-content: center; color: var(--ink); font-family: Georgia,serif; font-size: 11px; font-weight: 600; line-height: 1; }
+
+  .rb { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 11.5px; }
+  .rb .nm { width: 104px; flex: 0 0 104px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+  .rb .track { flex: 1; height: 9px; display: block; }
+  .rb .fill { display: block; height: 100%; }
+  .rb .pv { width: 42px; flex: 0 0 42px; text-align: right; color: var(--muted); }
+
+  .hh { display: flex; align-items: center; gap: 8px; margin: 5px 0; font-size: 11.5px; }
+  .hh .hl { width: 104px; flex: 0 0 104px; color: var(--muted); text-align: left; white-space: nowrap; }
+  .hh .ht { flex: 1; display: block; }
+  .hh .hw { display: flex; height: 9px; min-width: 1px; }
+  .hh .seg { display: block; height: 100%; }
+  .hh .hc { width: 42px; flex: 0 0 42px; color: var(--muted); text-align: right; }
+
+  .attr { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--hair); font-size: 9px; color: #8a8370; line-height: 1.4; }
+</style>
+</head>
+<body>
+<div class="selbox">
+  <select id="woj"></select>
+  <div class="toggles">
+    <label><input type="checkbox" id="t-woda"> Woda</label>
+    <label><input type="checkbox" id="t-lasy"> Lasy</label>
+    <label><input type="checkbox" id="t-teren"> Teren</label>
+    <label><input type="checkbox" id="t-nazwy" checked> Nazwy</label>
+  </div>
+  <button id="gen" class="genbtn">Pobierz obraz (A4)</button>
+</div>
+<div class="panel">
+  <div id="stats"></div>
+</div>
+<div id="map"></div>
+<script>
+const NAMES = {
+  "dolnoslaskie":"Dolnośląskie","kujawsko-pomorskie":"Kujawsko-Pomorskie","lubelskie":"Lubelskie",
+  "lubuskie":"Lubuskie","lodzkie":"Łódzkie","malopolskie":"Małopolskie","mazowieckie":"Mazowieckie",
+  "opolskie":"Opolskie","podkarpackie":"Podkarpackie","podlaskie":"Podlaskie","pomorskie":"Pomorskie",
+  "slaskie":"Śląskie","swietokrzyskie":"Świętokrzyskie","warminsko-mazurskie":"Warmińsko-Mazurskie",
+  "wielkopolskie":"Wielkopolskie","zachodniopomorskie":"Zachodniopomorskie"
+};
+const MIASTA = window.MIASTA;
+const WOJW = window.WOJWODZTWA;
+
+// --- dropdown ---
+const sel = document.getElementById("woj");
+sel.insertAdjacentHTML("beforeend", `<option value="__all__">Cała Polska</option>`);
+Object.keys(NAMES).sort((a,b)=>NAMES[a].localeCompare(NAMES[b],"pl"))
+  .forEach(k => sel.insertAdjacentHTML("beforeend", `<option value="${k}">${NAMES[k]}</option>`));
+const params = new URLSearchParams(location.search);
+let current = params.get("woj");
+if (!current || (current !== "__all__" && !NAMES[current])) current = "mazowieckie";
+sel.value = current;
+let labelsOn = true;  // city-name labels toggle (also off in whole-Poland view)
+
+// --- bbox of a voivodeship boundary (or all of Poland) ---
+function bbox(woj) {
+  let minX=180,minY=90,maxX=-180,maxY=-90;
+  const walk = c => {
+    if (typeof c[0] === "number") {
+      if (c[0]<minX)minX=c[0]; if (c[0]>maxX)maxX=c[0];
+      if (c[1]<minY)minY=c[1]; if (c[1]>maxY)maxY=c[1];
+    } else c.forEach(walk);
+  };
+  for (const f of WOJW.features) {
+    if (woj !== "__all__" && f.properties.slug !== woj) continue;
+    walk(f.geometry.coordinates);
+  }
+  return [[minX,minY],[maxX,maxY]];
+}
+function cityCount(woj) {
+  return MIASTA.features.filter(f => woj === "__all__" || f.properties.WOJ === woj).length;
+}
+
+// mask = big bbox with the selected voivodeship cut out as hole(s) -> white fill
+// everywhere except that voivodeship
+function maskFeature(woj) {
+  const outer = [[2, 44], [32, 44], [32, 60], [2, 60], [2, 44]];
+  const holes = [];
+  // hole = selected voivodeship, or (whole-Poland view) the country outline
+  const src = woj === "__all__"
+    ? (window.PL ? window.PL.features : [])
+    : WOJW.features.filter(f => f.properties.slug === woj);
+  for (const f of src) {
+    const g = f.geometry;
+    if (g.type === "Polygon") holes.push(g.coordinates[0]);
+    else if (g.type === "MultiPolygon") g.coordinates.forEach(poly => holes.push(poly[0]));
+  }
+  return { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [outer, ...holes] } };
+}
+
+// --- analytics panel (atlas, per voivodeship) ---
+const ANALITYKA = window.ANALITYKA || {};
+const dec = x => String(x).replace(".", ",");
+const pct1 = x => x.toFixed(1).replace(".", ",") + "%";
+const fmt = n => Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0");
+const popLbl = p => p >= 1e6 ? (p/1e6).toFixed(1).replace(".", ",") + "M" : Math.round(p/1000) + "k";
+// two %/number cells, larger underlined
+const duo = (wv, pv, ws, ps) =>
+  `<span class="p${wv > pv ? " b" : ""}">${ws}</span><span class="p${pv > wv ? " b" : ""}">${ps}</span>`;
+
+function statsGrid(d, ALL, hideWoj) {
+  const pink = d.n_miast - d.n_npp, plPink = ALL.n_miast - ALL.n_npp;
+  const pc = (a, b) => pct1(100 * a / b);
+  const ludMln = dec((d.ludnosc_miejska / 1e6).toFixed(2));
+  // numeric comparison cells: both woj+śrPL (larger underlined), or śrPL only when hideWoj
+  const cells = (wv, pv, ws, ps) => hideWoj
+    ? `<span class="p">${ws}</span>`
+    : duo(wv, pv, ws, ps);
+  const cols = hideWoj ? "1fr 74px 56px" : "1fr 74px 56px 52px";
+  const head = hideWoj
+    ? `<span></span><span></span><span class="h"></span>`
+    : `<span></span><span></span><span class="h">woj.</span><span class="h">śr. PL</span>`;
+  const totPad = hideWoj ? `<span></span>` : `<span></span><span></span>`;
+  return `<div class="sgrid" style="grid-template-columns:${cols}">
+    ${head}
+
+    <span class="lbl tot"><span>Miasta</span></span><span class="v">${d.n_miast}</span>${totPad}
+    <span class="lbl"><i style="background:var(--mapred)"></i><span>na prawach powiatu</span></span>
+      <span class="v">${d.n_npp}</span>${cells(d.n_npp/d.n_miast, ALL.n_npp/ALL.n_miast, pc(d.n_npp, d.n_miast), pc(ALL.n_npp, ALL.n_miast))}
+    <span class="lbl"><i style="background:var(--mappink)"></i><span>pozostałe</span></span>
+      <span class="v">${pink}</span>${cells(pink/d.n_miast, plPink/ALL.n_miast, pc(pink, d.n_miast), pc(plPink, ALL.n_miast))}
+
+    <span class="sep"></span>
+    <span class="lbl"><span>Powierzchnia miast<small class="u">km²</small></span></span>
+      <span class="v">${fmt(d.pow_miejska_km2)}</span>${cells(d.pct_pow, ALL.pct_pow, pct1(d.pct_pow), pct1(ALL.pct_pow))}
+
+    <span class="sep"></span>
+    <span class="lbl"><span>Ludność miejska<small class="u">mln</small></span></span>
+      <span class="v">${ludMln}</span>${cells(d.urbanizacja, ALL.urbanizacja, pct1(d.urbanizacja), pct1(ALL.urbanizacja))}
+
+    <span class="sep"></span>
+    <span class="lbl"><span>Gęstość miast<small class="u">/1000 km²</small></span></span>
+      <span></span>${cells(d.gestosc_1000, ALL.gestosc_1000, dec(d.gestosc_1000), dec(ALL.gestosc_1000))}
+  </div>`;
+}
+
+function rankRow(lab, rank, unit, n = 16) {
+  if (!rank) return "";
+  let cells = "";
+  for (let i = 1; i <= n; i++) cells += i === rank ? `<span class="c me">${rank}</span>` : `<span class="c"></span>`;
+  const u = unit ? `<small class="u">${unit}</small>` : "";
+  return `<div class="hm"><span class="hml">${lab}${u}</span><span class="cells">${cells}</span></div>`;
+}
+
+function rankBlock(d) {
+  const r = d.rank || {};
+  const rows = [
+    rankRow("Liczba miast", r.n_miast),
+    rankRow("% pow. miejskiej", r.pct_pow),
+    rankRow("Ludność miejska", r.ludnosc_miejska, "mln"),
+    rankRow("Ludność miejska", r.urbanizacja, "%"),
+    rankRow("Gęstość miast", r.gestosc_1000),
+  ].join("");
+  if (!rows) return "";
+  return `<div class="sec">Miejsce wśród 16 województw</div>${rows}`;
+}
+
+// skróć typowe długie człony nazw, gdy trzeba zmieścić w słupku
+const ABBR = s => s
+  .replace(/Wielkopolski/g, "Wlkp.")
+  .replace(/Świętokrzyski/g, "Św.")
+  .replace(/Mazowiecki/g, "Maz.")
+  .replace(/Śląsk(i|a)/g, "Śl.")
+  .replace(/Podlaski/g, "Podl.")
+  .replace(/Trybunalski/g, "Tryb.")
+  .replace(/-Kamienna/g, "-Kam.");
+
+function topBars(d) {
+  const t = d.top_pop || [];
+  if (!t.length) return "";
+  const maxTop = t[0][1];
+  const rbs = t.map(([nm, p, npp]) =>
+    `<div class="rb"><span class="nm">${ABBR(nm)}</span>` +
+    `<span class="track"><span class="fill" style="width:${(p/maxTop*100).toFixed(1)}%;background:${npp?"var(--mapred)":"var(--mappink)"}"></span></span>` +
+    `<span class="pv">${popLbl(p)}</span></div>`).join("");
+  return `<div class="sec">Najludniejsze miasta</div>${rbs}`;
+}
+
+function popHist(d) {
+  const h = d.hist_pop_npp, labels = d.hist_pop_labels;
+  if (!h || !labels) return "";
+  const idx = [...h.keys()].reverse();  // >100k at top
+  const maxT = Math.max(1, ...h.map(([a, b]) => a + b));
+  const rows = idx.map(i => {
+    const [npp, rest] = h[i], tot = npp + rest;
+    return `<div class="hh"><span class="hl">${labels[i]}</span>` +
+      `<span class="ht"><span class="hw" style="width:${(tot/maxT*100).toFixed(1)}%">` +
+      `<span class="seg" style="flex:${npp};background:var(--mapred)"></span>` +
+      `<span class="seg" style="flex:${rest};background:var(--mappink)"></span></span></span>` +
+      `<span class="hc">${tot}</span></div>`;
+  }).join("");
+  return `<div class="sec">Miasta wg liczby ludności</div>${rows}`;
+}
+
+const ATTR = `<div class="attr">Dane: PRG (GUGiK), © OpenStreetMap (ODbL), GUS (1.01.2026). Teren: Tilezen / AWS Terrain Tiles. Herb: Wikimedia Commons.</div>`;
+
+function renderStats(woj) {
+  const el = document.getElementById("stats");
+  const ALL = ANALITYKA["__all__"];
+  if (woj === "__all__" || !ANALITYKA[woj]) {
+    const d = ALL;
+    const head = `<div class="head"><div><div class="kicker">Miasta</div><div class="title">Polska</div></div></div><div class="rule"></div>`;
+    el.innerHTML = head + statsGrid(d, d, true) + topBars(d) + popHist(d) + ATTR;
+    return;
+  }
+  const d = ANALITYKA[woj];
+  const head =
+    `<div class="head"><div class="herb"><img src="herby/${woj}.svg" alt=""></div>` +
+    `<div><div class="kicker">Miasta</div><div class="title">${NAMES[woj]}</div></div></div>` +
+    `<div class="rule"></div>`;
+  el.innerHTML = head + statsGrid(d, ALL, false) + rankBlock(d) + topBars(d) + popHist(d) + ATTR;
+}
+
+// Attribution lives in the left panel footer (ATTR), not as a floating map control.
+const map = new maplibregl.Map({
+  container: "map",
+  attributionControl: false,
+  style: {
+    version: 8,
+    glyphs: "https://basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
+    sources: {},
+    layers: [{ id: "bg", type: "background", paint: { "background-color": "#f6f2ea" } }]
+  },
+  center: [19.3, 52.1], zoom: 5.4
+});
+map.addControl(new maplibregl.NavigationControl(), "bottom-right");
+
+map.on("load", () => {
+  map.addSource("woj", { type: "geojson", data: WOJW });
+  // tolerance:0 so geojson-vt doesn't drop small city polygons at low zoom
+  map.addSource("miasta", { type: "geojson", data: MIASTA, tolerance: 0, buffer: 64 });
+  if (window.LASY) map.addSource("lasy", { type: "geojson", data: window.LASY });
+  if (window.JEZIORA) map.addSource("jeziora", { type: "geojson", data: window.JEZIORA });
+  if (window.RZEKI) map.addSource("rzeki", { type: "geojson", data: window.RZEKI });
+  if (window.MIASTA_PT) map.addSource("miasta_pt", { type: "geojson", data: window.MIASTA_PT });
+  map.addSource("mask", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  // free DEM (AWS Terrarium, no token) for hillshade
+  map.addSource("dem", {
+    type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 13,
+    tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"]
+  });
+
+  // hillshade terrain (very bottom, subtle)
+  map.addLayer({
+    id: "hillshade", type: "hillshade", source: "dem",
+    paint: { "hillshade-exaggeration": 1, "hillshade-shadow-color": "#6b6b6b",
+             "hillshade-highlight-color": "#ffffff", "hillshade-accent-color": "#8f8275" }
+  });
+
+  // forests (very bottom) - faded green backdrop
+  if (window.LASY) map.addLayer({
+    id: "lasy-fill", type: "fill", source: "lasy",
+    paint: { "fill-color": "#b3d4ae", "fill-opacity": 0.32 }
+  });
+
+  // lakes (bottom water layer) - faded blue fill
+  if (window.JEZIORA) map.addLayer({
+    id: "jeziora-fill", type: "fill", source: "jeziora",
+    paint: { "fill-color": "#bcd4e0", "fill-opacity": 0.6 }
+  });
+
+  // rivers (under cities): width by STYL_WAGA (Wisla/Bug/Narew thick -> tributaries thin)
+  if (window.RZEKI) map.addLayer({
+    id: "rzeki-line", type: "line", source: "rzeki",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: {
+      "line-color": "#bcd4e0",
+      "line-opacity": 0.6,
+      "line-width": ["interpolate", ["linear"], ["get", "STYL_WAGA"], 3, 1.1, 4, 2.2, 5, 3.6]
+    }
+  });
+
+  // mask: white fill of everything OUTSIDE the selected voivodeship (bbox with a woj-shaped
+  // hole). Above backdrop + borders, below cities -> hides forest/water bleed, PL outline,
+  // neighbours. Empty (invisible) in the whole-Poland view.
+  map.addLayer({
+    id: "mask-fill", type: "fill", source: "mask",
+    paint: { "fill-color": "#fbf9f4", "fill-opacity": 1 }
+  });
+
+  // cities fill (red = na prawach powiatu, pink = rest) - Bartosz's colours
+  map.addLayer({
+    id: "miasta-fill", type: "fill", source: "miasta",
+    paint: { "fill-color": ["case", ["get","NPP"], "#ed1c24", "#f5989b"], "fill-opacity": 1 }
+  });
+  map.addLayer({
+    id: "miasta-line", type: "line", source: "miasta",
+    paint: { "line-color": "#000", "line-opacity": 0.8, "line-width": 0.4 }
+  });
+  // voivodeship (internal) borders - faded/thin in whole-Poland view, bold for a selected one
+  map.addLayer({
+    id: "woj-line", type: "line", source: "woj",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#000", "line-width": 2 }
+  });
+  // Poland country outline - always a crisp border
+  if (window.PL) { map.addSource("pl", { type: "geojson", data: window.PL });
+    map.addLayer({
+      id: "pl-line", type: "line", source: "pl",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: { "line-color": "#000", "line-width": 1.4 }
+    });
+  }
+  // labels
+  map.addLayer({
+    id: "miasta-label", type: "symbol", source: "miasta_pt",
+    layout: {
+      "text-field": ["to-string", ["get","NAZWA"]],
+      "text-size": ["case", ["get","NPP"], 15, 12],
+      "text-font": ["Open Sans Regular"],
+      "text-anchor": "center", "text-offset": [0, 0], "text-justify": "center",
+      // na-prawach-powiatu labels get collision priority over smaller neighbours
+      "symbol-sort-key": ["case", ["get", "NPP"], 0, 1]
+    },
+    paint: { "text-color": "#161d26", "text-halo-color": "#fff", "text-halo-width": 1.2 }
+  });
+
+  apply(current);
+  // default: only cities + labels; water/forest/terrain off until toggled
+  setVis(["jeziora-fill", "rzeki-line"], document.getElementById("t-woda").checked);
+  setVis(["lasy-fill"], document.getElementById("t-lasy").checked);
+  setVis(["hillshade"], document.getElementById("t-teren").checked);
+});
+
+function apply(woj) {
+  const allPL = woj === "__all__";
+  const cityFilt = allPL ? null : ["==", ["get","WOJ"], woj];
+  const wojFilt  = allPL ? null : ["==", ["get","slug"], woj];
+
+  // 1) MASK + borders FIRST, so the silhouette (bbox with woj-shaped hole) is in place
+  //    before any content updates -> no flash of unmasked surroundings on switch.
+  if (map.getLayer("mask-fill")) {
+    map.getSource("mask").setData(maskFeature(woj));
+    map.setLayoutProperty("mask-fill", "visibility", "visible");
+  }
+  if (map.getLayer("pl-line")) map.setLayoutProperty("pl-line", "visibility", allPL ? "visible" : "none");
+  map.setFilter("woj-line", wojFilt);
+  map.setPaintProperty("woj-line", "line-width", allPL ? 0.5 : 2);
+  map.setPaintProperty("woj-line", "line-color", allPL ? "#9aa0a6" : "#000");
+  map.setPaintProperty("woj-line", "line-opacity", allPL ? 0.45 : 1);
+
+  // 2) content layers
+  map.setFilter("miasta-fill", cityFilt);
+  map.setFilter("miasta-line", cityFilt);
+  map.setFilter("miasta-label", cityFilt);
+  if (map.getLayer("lasy-fill")) map.setFilter("lasy-fill", cityFilt);
+  if (map.getLayer("jeziora-fill")) map.setFilter("jeziora-fill", cityFilt);
+  if (map.getLayer("rzeki-line")) map.setFilter("rzeki-line", cityFilt);
+  map.setLayoutProperty("miasta-label", "visibility", (allPL || !labelsOn) ? "none" : "visible");
+
+  // 3) camera + panel last
+  map.fitBounds(bbox(woj), { padding: 40, duration: 600 });
+  renderStats(woj);
+  const u = new URL(location); u.searchParams.set("woj", woj); history.replaceState(null,"",u);
+}
+
+sel.addEventListener("change", e => { current = e.target.value; apply(current); });
+
+// --- layer toggles (water / forests) ---
+function setVis(layers, on) {
+  layers.forEach(l => { if (map.getLayer(l)) map.setLayoutProperty(l, "visibility", on ? "visible" : "none"); });
+}
+document.getElementById("t-woda").addEventListener("change", e => setVis(["jeziora-fill", "rzeki-line"], e.target.checked));
+document.getElementById("t-lasy").addEventListener("change", e => setVis(["lasy-fill"], e.target.checked));
+document.getElementById("t-teren").addEventListener("change", e => setVis(["hillshade"], e.target.checked));
+document.getElementById("t-nazwy").addEventListener("change", e => {
+  labelsOn = e.target.checked;
+  map.setLayoutProperty("miasta-label", "visibility", (current === "__all__" || !labelsOn) ? "none" : "visible");
+});
+
+// ---------- A4 image export ----------
+// Renders the current voivodeship (with the selected layers) into an offscreen A4-sized
+// MapLibre map and downloads it as PNG. Orientation is auto-picked from the woj bbox shape
+// (wide -> landscape, tall -> portrait). Map-only; no analytics panel.
+const A4 = { w: 1240, h: 1754 };   // portrait, CSS px @150dpi (x2 pixelRatio => ~300dpi)
+const EXPORT_PR = 2;
+
+// web-mercator unit helpers (0..1) to compare bbox screen-aspect
+const _mx = lon => (lon + 180) / 360;
+const _my = lat => { const s = Math.sin(lat * Math.PI/180); return 0.5 - 0.25*Math.log((1+s)/(1-s))/Math.PI; };
+function orientFor(woj) {
+  const bb = bbox(woj);
+  const bw = _mx(bb[1][0]) - _mx(bb[0][0]);
+  const bh = _my(bb[0][1]) - _my(bb[1][1]);   // south y > north y
+  return (bw / bh) >= 1 ? "landscape" : "portrait";
+}
+
+// build all sources + layers on the export map, mirroring apply()'s state
+function buildExportLayers(m, woj) {
+  const allPL = woj === "__all__";
+  const cityFilt = allPL ? null : ["==", ["get","WOJ"], woj];
+  const wojFilt  = allPL ? null : ["==", ["get","slug"], woj];
+
+  m.addSource("woj", { type: "geojson", data: WOJW });
+  m.addSource("miasta", { type: "geojson", data: MIASTA, tolerance: 0, buffer: 64 });
+  if (window.LASY) m.addSource("lasy", { type: "geojson", data: window.LASY });
+  if (window.JEZIORA) m.addSource("jeziora", { type: "geojson", data: window.JEZIORA });
+  if (window.RZEKI) m.addSource("rzeki", { type: "geojson", data: window.RZEKI });
+  if (window.MIASTA_PT) m.addSource("miasta_pt", { type: "geojson", data: window.MIASTA_PT });
+  m.addSource("mask", { type: "geojson", data: maskFeature(woj) });
+  m.addSource("dem", { type: "raster-dem", encoding: "terrarium", tileSize: 256, maxzoom: 13,
+    tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"] });
+
+  m.addLayer({ id: "hillshade", type: "hillshade", source: "dem",
+    paint: { "hillshade-exaggeration": 1, "hillshade-shadow-color": "#6b6b6b",
+             "hillshade-highlight-color": "#ffffff", "hillshade-accent-color": "#8f8275" } });
+  if (window.LASY) m.addLayer({ id: "lasy-fill", type: "fill", source: "lasy",
+    paint: { "fill-color": "#b3d4ae", "fill-opacity": 0.32 } });
+  if (window.JEZIORA) m.addLayer({ id: "jeziora-fill", type: "fill", source: "jeziora",
+    paint: { "fill-color": "#bcd4e0", "fill-opacity": 0.6 } });
+  if (window.RZEKI) m.addLayer({ id: "rzeki-line", type: "line", source: "rzeki",
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": "#bcd4e0", "line-opacity": 0.6,
+             "line-width": ["interpolate", ["linear"], ["get","STYL_WAGA"], 3, 1.1, 4, 2.2, 5, 3.6] } });
+  m.addLayer({ id: "mask-fill", type: "fill", source: "mask",
+    paint: { "fill-color": "#fbf9f4", "fill-opacity": 1 } });
+  m.addLayer({ id: "miasta-fill", type: "fill", source: "miasta", filter: cityFilt,
+    paint: { "fill-color": ["case", ["get","NPP"], "#ed1c24", "#f5989b"], "fill-opacity": 1 } });
+  m.addLayer({ id: "miasta-line", type: "line", source: "miasta", filter: cityFilt,
+    paint: { "line-color": "#000", "line-opacity": 0.8, "line-width": 0.4 } });
+  m.addLayer({ id: "woj-line", type: "line", source: "woj", filter: wojFilt,
+    layout: { "line-cap": "round", "line-join": "round" },
+    paint: { "line-color": allPL ? "#9aa0a6" : "#000", "line-width": allPL ? 0.5 : 2, "line-opacity": allPL ? 0.45 : 1 } });
+  if (window.PL) { m.addSource("pl", { type: "geojson", data: window.PL });
+    m.addLayer({ id: "pl-line", type: "line", source: "pl",
+      layout: { "line-cap": "round", "line-join": "round", "visibility": allPL ? "visible" : "none" },
+      paint: { "line-color": "#000", "line-width": 1.4 } });
+  }
+  m.addLayer({ id: "miasta-label", type: "symbol", source: "miasta_pt", filter: cityFilt,
+    layout: {
+      "text-field": ["to-string", ["get","NAZWA"]],
+      "text-size": ["case", ["get","NPP"], 15, 12],
+      "text-font": ["Open Sans Regular"],
+      "symbol-sort-key": ["case", ["get","NPP"], 0, 1],
+      "visibility": (allPL || !labelsOn) ? "none" : "visible"
+    },
+    paint: { "text-color": "#161d26", "text-halo-color": "#fff", "text-halo-width": 1.2 } });
+
+  // layer toggles from the live checkboxes
+  const woda = document.getElementById("t-woda").checked;
+  const lasy = document.getElementById("t-lasy").checked;
+  const teren = document.getElementById("t-teren").checked;
+  m.setLayoutProperty("hillshade", "visibility", teren ? "visible" : "none");
+  if (m.getLayer("lasy-fill")) m.setLayoutProperty("lasy-fill", "visibility", lasy ? "visible" : "none");
+  if (m.getLayer("jeziora-fill")) m.setLayoutProperty("jeziora-fill", "visibility", woda ? "visible" : "none");
+  if (m.getLayer("rzeki-line")) m.setLayoutProperty("rzeki-line", "visibility", woda ? "visible" : "none");
+}
+
+function exportPoster() {
+  const btn = document.getElementById("gen");
+  if (btn.disabled) return;
+  const old = btn.textContent;
+  btn.disabled = true; btn.textContent = "Generuję\u2026";
+  const woj = current;
+  const orient = orientFor(woj);
+  const cw = orient === "landscape" ? A4.h : A4.w;
+  const ch = orient === "landscape" ? A4.w : A4.h;
+
+  const host = document.createElement("div");
+  host.style.cssText = `position:fixed;left:-99999px;top:0;width:${cw}px;height:${ch}px;`;
+  document.body.appendChild(host);
+
+  const em = new maplibregl.Map({
+    container: host, interactive: false, preserveDrawingBuffer: true, pixelRatio: EXPORT_PR, attributionControl: false,
+    style: { version: 8, glyphs: "https://basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
+      sources: {}, layers: [{ id: "bg", type: "background", paint: { "background-color": "#f6f2ea" } }] },
+    center: [19.3, 52.1], zoom: 5.4
+  });
+  const cleanup = () => { try { em.remove(); } catch (e) {} host.remove(); btn.disabled = false; btn.textContent = old; };
+
+  em.on("load", () => {
+    buildExportLayers(em, woj);
+    em.fitBounds(bbox(woj), { padding: 40, duration: 0 });
+    em.once("idle", () => {
+      let url;
+      try { url = em.getCanvas().toDataURL("image/png"); }
+      catch (err) {
+        alert("Nie udało się zapisać obrazu (warstwa Teren może blokować eksport canvas). Spróbuj bez Terenu.");
+        cleanup(); return;
+      }
+      const a = document.createElement("a");
+      a.href = url; a.download = `miasta-${woj}-${orient}.png`;
+      document.body.appendChild(a); a.click(); a.remove();
+      cleanup();
+    });
+  });
+  em.on("error", e => { console.error("export map error", e && e.error); });
+}
+document.getElementById("gen").addEventListener("click", exportPoster);
+</script>
+</body>
+</html>
