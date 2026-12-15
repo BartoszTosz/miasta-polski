@@ -54,8 +54,7 @@ Skrypt: `scripts/build_coast_osm.py`. Wyjście: `map/woj_data.js` + `map/miasta_
 `map/index.html` - MapLibre GL JS (bez tokena/konta), dane inline (otwiera się dwuklikiem),
 kolor binarny po `NPP` (`#ed1c24` / `#f5989b`), obrys czarny, etykiety, dropdown + `?woj=` param.
 Gotchy: źródło miast MUSI mieć `tolerance: 0` (inaczej geojson-vt wycina małe poligony przy
-oddaleniu); fonty z `basemaps.cartocdn.com` (demotiles nie ma Open Sans). Pominięty hillshade
-terenu (wymaga tokena Mapbox).
+oddaleniu); glify Open Sans z `basemaps.cartocdn.com`. Opcjonalne cieniowanie terenu korzysta z kafli Tilezen / AWS w formacie Terrarium. Źródła i licencje: [README](README.md) i [atrybucja](zrodla.html).
 
 ## Skrypty
 - `scripts/inspect_national_a05.py` - rozpoznanie struktury A05 (sufiksy, pocięte miasta)

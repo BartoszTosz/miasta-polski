@@ -81,6 +81,12 @@
   .hh .hc { width: 42px; flex: 0 0 42px; color: var(--muted); text-align: right; }
 
   .attr { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--hair); font-size: 9px; color: #8a8370; line-height: 1.4; }
+  .map-stage{position:absolute;inset:0}
+  .map-credit{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:4;
+    width:max-content;max-width:calc(100% - 88px);box-sizing:border-box;padding:3px 7px;
+    background:#fbf9f4;color:#292522;text-align:center;font-size:11px;line-height:1.35;
+    border-radius:4px 4px 0 0;overflow-wrap:anywhere}
+  .map-credit a,.attr a{color:inherit;text-decoration:underline}
   /* Keep the map and its controls in separate rows on narrow screens. */
   @media (max-width: 800px) {
     body { display: grid; grid-template-areas: "controls" "map" "stats";
@@ -91,8 +97,9 @@
     .toggles { gap: 4px 12px; }
     .toggles label { min-height: 30px; }
     .genbtn { margin-top: 5px; min-height: 36px; }
-    #map { grid-area: map; position: relative; inset: auto; min-width: 0;
+    .map-stage { grid-area: map; position: relative; inset: auto; min-width: 0;
       height: 62vh; height: clamp(240px, 62dvh, 570px); }
+    .map-credit{left:6px;transform:none;max-width:calc(100% - 55px)}
     .panel { grid-area: stats; position: relative; inset: auto; z-index: auto; width: auto;
       max-height: none; overflow: visible; margin: 8px; min-width: 0; padding: 12px; }
     .sgrid { grid-template-columns: minmax(0, 1fr) max-content max-content max-content; column-gap: 6px; }
@@ -117,7 +124,7 @@
   </div>
   <button id="gen" class="genbtn">Pobierz obraz (A4)</button>
 </div>
-<div id="map"></div>
+<div class="map-stage"><div id="map"></div><div class="map-credit" aria-label="Źródła mapy"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="./zrodla.html">Źródła i licencje</a><span id="terrain-credit" hidden><br>Terrain: Tilezen / AWS; Copernicus data and information funded by the EU (EU-DEM); USGS (SRTM, GMTED2010)</span></div></div>
 <div class="panel">
   <div id="stats"></div>
 </div>
@@ -283,7 +290,7 @@ function popHist(d) {
   return `<div class="sec">Miasta wg liczby ludności</div>${rows}`;
 }
 
-const ATTR = `<div class="attr">Dane: PRG (GUGiK), © OpenStreetMap (ODbL), GUS (1.01.2026). Teren: Tilezen / AWS Terrain Tiles. Herb: Wikimedia Commons.</div>`;
+const ATTR = `<div class="attr">Ludność: głównie OpenStreetMap, dane z różnych lat. <a href="./zrodla.html#herby">Autorzy i licencje herbów</a>.</div>`;
 
 function renderStats(woj) {
   const el = document.getElementById("stats");
@@ -302,7 +309,7 @@ function renderStats(woj) {
   el.innerHTML = head + statsGrid(d, ALL, false) + rankBlock(d) + topBars(d) + popHist(d) + ATTR;
 }
 
-// Attribution lives in the left panel footer (ATTR), not as a floating map control.
+// Visible map credits live in .map-credit, outside the WebGL canvas.
 const map = new maplibregl.Map({
   container: "map",
   attributionControl: false,
@@ -453,7 +460,12 @@ function setVis(layers, on) {
 }
 document.getElementById("t-woda").addEventListener("change", e => setVis(["jeziora-fill", "rzeki-line"], e.target.checked));
 document.getElementById("t-lasy").addEventListener("change", e => setVis(["lasy-fill"], e.target.checked));
-document.getElementById("t-teren").addEventListener("change", e => setVis(["hillshade"], e.target.checked));
+const terrainToggle = document.getElementById("t-teren");
+  document.getElementById("terrain-credit").hidden = !terrainToggle.checked;
+  terrainToggle.addEventListener("change", e => {
+    document.getElementById("terrain-credit").hidden = !e.target.checked;
+    setVis(["hillshade"], e.target.checked);
+  });
 document.getElementById("t-nazwy").addEventListener("change", e => {
   labelsOn = e.target.checked;
   map.setLayoutProperty("miasta-label", "visibility", (current === "__all__" || !labelsOn) ? "none" : "visible");
@@ -477,7 +489,7 @@ function orientFor(woj) {
 }
 
 // build all sources + layers on the export map, mirroring apply()'s state
-function buildExportLayers(m, woj) {
+function buildExportLayers(m, woj, terrainForExport) {
   const allPL = woj === "__all__";
   const cityFilt = allPL ? null : ["==", ["get","WOJ"], woj];
   const wojFilt  = allPL ? null : ["==", ["get","slug"], woj];
@@ -530,13 +542,38 @@ function buildExportLayers(m, woj) {
   // layer toggles from the live checkboxes
   const woda = document.getElementById("t-woda").checked;
   const lasy = document.getElementById("t-lasy").checked;
-  const teren = document.getElementById("t-teren").checked;
+  const teren = terrainForExport;
   m.setLayoutProperty("hillshade", "visibility", teren ? "visible" : "none");
   if (m.getLayer("lasy-fill")) m.setLayoutProperty("lasy-fill", "visibility", lasy ? "visible" : "none");
   if (m.getLayer("jeziora-fill")) m.setLayoutProperty("jeziora-fill", "visibility", woda ? "visible" : "none");
   if (m.getLayer("rzeki-line")) m.setLayoutProperty("rzeki-line", "visibility", woda ? "visible" : "none");
 }
 
+function signedMapPNG(source, withTerrain) {
+  const img = document.createElement("canvas");
+  img.width = source.width;
+  img.height = source.height;
+  const g = img.getContext("2d");
+  g.drawImage(source, 0, 0);
+  const px = img.width / source.clientWidth;
+  const font = 12 * px, line = 16 * px, pad = 8 * px;
+  const lines = [
+    "PRG (GUGiK) · © OpenStreetMap contributors · openstreetmap.org/copyright",
+    "Dane OSM: ODbL 1.0"
+  ];
+  if (withTerrain) lines.push(
+    "Terrain: Tilezen / AWS; Copernicus data and information",
+    "funded by the European Union (EU-DEM); USGS (SRTM, GMTED2010)"
+  );
+  const foot = 2 * pad + lines.length * line;
+  g.fillStyle = "#fbf9f4";
+  g.fillRect(0, img.height - foot, img.width, foot);
+  g.fillStyle = "#292522";
+  g.font = `${font}px sans-serif`;
+  g.textBaseline = "top";
+  lines.forEach((s, i) => g.fillText(s, pad, img.height - foot + pad + i * line, img.width - 2*pad));
+  return img.toDataURL("image/png");
+}
 function exportPoster() {
   const btn = document.getElementById("gen");
   if (btn.disabled) return;
@@ -551,6 +588,7 @@ function exportPoster() {
   host.style.cssText = `position:fixed;left:-99999px;top:0;width:${cw}px;height:${ch}px;`;
   document.body.appendChild(host);
 
+  const exportTerrain = document.getElementById("t-teren").checked;
   const em = new maplibregl.Map({
     container: host, interactive: false, preserveDrawingBuffer: true, pixelRatio: EXPORT_PR, attributionControl: false,
     style: { version: 8, glyphs: "https://basemaps.cartocdn.com/fonts/{fontstack}/{range}.pbf",
@@ -560,11 +598,11 @@ function exportPoster() {
   const cleanup = () => { try { em.remove(); } catch (e) {} host.remove(); btn.disabled = false; btn.textContent = old; };
 
   em.on("load", () => {
-    buildExportLayers(em, woj);
-    em.fitBounds(bbox(woj), { padding: 40, duration: 0 });
+    buildExportLayers(em, woj, exportTerrain);
+    em.fitBounds(bbox(woj), { padding: {top:40, left:40, right:40, bottom:exportTerrain ? 90 : 58}, duration: 0 });
     em.once("idle", () => {
       let url;
-      try { url = em.getCanvas().toDataURL("image/png"); }
+      try { url = signedMapPNG(em.getCanvas(), exportTerrain); }
       catch (err) {
         alert("Nie udało się zapisać obrazu (warstwa Teren może blokować eksport canvas). Spróbuj bez Terenu.");
         cleanup(); return;

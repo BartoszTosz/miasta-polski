@@ -93,10 +93,17 @@
   #stats.blocks .c-rank{width:360px;}
   #stats.blocks .c-top{width:300px;}
   #stats.blocks .c-hist{width:300px;}
+  .map-stage{position:absolute;inset:0}
+  .map-credit{position:absolute;bottom:0;left:50%;transform:translateX(-50%);z-index:4;
+    width:max-content;max-width:calc(100% - 88px);box-sizing:border-box;padding:3px 7px;
+    background:#fbf9f4;color:#292522;text-align:center;font-size:11px;line-height:1.35;
+    border-radius:4px 4px 0 0;overflow-wrap:anywhere}
+  .map-credit{z-index:5}
+  .map-credit a,.attr a{color:inherit;text-decoration:underline}
 </style>
 </head>
 <body>
-<div id="sheet"><div id="map"></div><div id="frame"></div><div id="stats"></div></div>
+<div id="sheet"><div class="map-stage"><div id="map"></div><div class="map-credit" aria-label="Źródła mapy"><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> · <a href="./zrodla.html">Źródła i licencje</a><span id="terrain-credit" hidden><br>Terrain: Tilezen / AWS; Copernicus data and information funded by the EU (EU-DEM); USGS (SRTM, GMTED2010)</span></div></div><div id="frame"></div><div id="stats"></div></div>
 <script>
 const NAMES = {
   "dolnoslaskie":"Dolnośląskie","kujawsko-pomorskie":"Kujawsko-Pomorskie","lubelskie":"Lubelskie",
@@ -114,6 +121,7 @@ const orient = P.get("orient") || "portrait";
 const corner = P.get("corner") || "tr";
 const pscale = parseFloat(P.get("pscale") || "0.62");
 const layers = (P.get("layers") || "nazwy,teren,woda,lasy").split(",");
+document.getElementById("terrain-credit").hidden = !layers.includes("teren");
 const pad = {
   top: +(P.get("padT") || 40), right: +(P.get("padR") || 40),
   bottom: +(P.get("padB") || 40), left: +(P.get("padL") || 40)
@@ -172,7 +180,7 @@ function rankRow(lab,rank,unit,n=16){if(!rank)return"";let c="";for(let i=1;i<=n
 function rankBlock(d){const r=d.rank||{};const rows=[rankRow("Liczba miast",r.n_miast),rankRow("% pow. miejskiej",r.pct_pow),rankRow("Ludność miejska",r.ludnosc_miejska,"mln"),rankRow("Ludność miejska",r.urbanizacja,"%"),rankRow("Gęstość miast",r.gestosc_1000)].join("");return rows?`<div class="sec">Miejsce wśród 16 województw</div>${rows}`:"";}
 function topBars(d){const t=d.top_pop||[];if(!t.length)return"";const m=t[0][1];const rbs=t.map(([nm,p,npp])=>`<div class="rb"><span class="nm">${ABBR(nm)}</span><span class="track"><span class="fill" style="width:${(p/m*100).toFixed(1)}%;background:${npp?"var(--mapred)":"var(--mappink)"}"></span></span><span class="pv">${popLbl(p)}</span></div>`).join("");return `<div class="sec">Najludniejsze miasta</div>${rbs}`;}
 function popHist(d){const h=d.hist_pop_npp,labels=d.hist_pop_labels;if(!h||!labels)return"";const idx=[...h.keys()].reverse();const mx=Math.max(1,...h.map(([a,b])=>a+b));const rows=idx.map(i=>{const[npp,rest]=h[i],tot=npp+rest;return `<div class="hh"><span class="hl">${labels[i]}</span><span class="ht"><span class="hw" style="width:${(tot/mx*100).toFixed(1)}%"><span class="seg" style="flex:${npp};background:var(--mapred)"></span><span class="seg" style="flex:${rest};background:var(--mappink)"></span></span></span><span class="hc">${tot}</span></div>`;}).join("");return `<div class="sec">Miasta wg liczby ludności</div>${rows}`;}
-const ATTR=`<div class="attr">Dane: PRG (GUGiK), © OpenStreetMap (ODbL), GUS (1.01.2026). Teren: Tilezen / AWS Terrain Tiles. Herb: Wikimedia Commons.</div>`;
+const ATTR = `<div class="attr">Ludność: głównie OpenStreetMap, dane z różnych lat. <a href="./zrodla.html#herby">Autorzy i licencje herbów</a>.</div>`;
 
 const mode = P.get("mode") || "panel";
 function headHTML(w){
